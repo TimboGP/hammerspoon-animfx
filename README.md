@@ -2,8 +2,8 @@
 
 A small, generic animation engine for [Hammerspoon](https://www.hammerspoon.org/),
 built as a Spoon. Provides an event registry (`on`/`emit`) plus
-self-contained, named effects — currently just `wiggle`, a decaying
-sinusoidal shake for a window. Has no knowledge of any particular
+self-contained, named effects — `wiggle`, a decaying sinusoidal shake for a
+window, and `slide`, an eased translation. Has no knowledge of any particular
 window-management tool; it animates whatever `hs.window` (or other target)
 you hand it.
 
@@ -50,6 +50,14 @@ loaded.
   `opts`: `axis` (`"x"`|`"y"`, default `"x"`), `amplitude` (px, default 18),
   `frequency` (Hz, default 6), `duration` (seconds, default 0.45), `fps`
   (default 60), `onComplete(cancelled)`.
+- `AnimFX:slide(window, opts)` — sugar for `run("slide", window, opts)`. Eased
+  translation of a window by `opts.dx`/`opts.dy` pixels (pure translation —
+  size is held constant). `opts`: `dx`/`dy` (px, default 0), `duration`
+  (seconds, default 0.28), `easing` (`"linear"`|`"inCubic"`|`"outCubic"`|
+  `"inOutCubic"`, default `"outCubic"`), `fps` (default 60),
+  `onComplete(cancelled)`. It knows nothing about screens or "off-screen": to
+  slide a window *out*, pass a `dx`/`dy` that carries it past a screen edge; to
+  slide one *in*, position it off-screen first, then pass the inverse offset.
 
 ## Adding a new effect
 

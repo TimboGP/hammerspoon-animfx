@@ -82,4 +82,9 @@ function obj:wiggle(window, opts)
   return self:run("wiggle", window, opts)
 end
 
+-- Sugar for the slide effect (eased translation by opts.dx/opts.dy).
+function obj:slide(window, opts)
+  return self:run("slide", window, opts)
+end
+
 return obj
