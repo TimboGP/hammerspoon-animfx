@@ -116,22 +116,28 @@ return function(tween)
 
   M.register("wiggle", wiggle)
 
-  -- Eased translation: moves a window from its current top-left by (dx, dy)
-  -- over duration. Deliberately generic - it knows nothing about screens or
-  -- what "off-screen" means. A consumer wanting a slide-*out* passes a (dx,
-  -- dy) that carries the window past a screen edge; a slide-*in* consumer
-  -- positions the window at the off-screen start itself, then passes the
-  -- inverse offset to bring it home (see hammerspoon-window-mgmt's
-  -- windowanim.lua). Window size is held constant - this is pure translation.
+  -- Eased translation: moves a window from its current top-left by (dx, dy),
+  -- optionally also easing its size by (dw, dh), over duration. Deliberately
+  -- generic - it knows nothing about screens or what "off-screen" means. A
+  -- consumer wanting a slide-*out* passes a (dx, dy) that carries the window
+  -- past a screen edge; a slide-*in* consumer positions the window at the
+  -- off-screen start itself, then passes the inverse offset to bring it home
+  -- (see hammerspoon-window-mgmt's windowanim.lua). dw/dh default to 0, i.e.
+  -- pure translation - pass them when the destination frame also has a
+  -- different size (e.g. a differently-sized layout slot) so the resize eases
+  -- in step with the move instead of snapping separately.
   --
-  -- opts: dx=px (default 0), dy=px (default 0), duration=seconds (default
-  --       0.28), easing=name into EASINGS (default "outCubic"), fps (default
-  --       60), onComplete=function(cancelled)
+  -- opts: dx=px (default 0), dy=px (default 0), dw=px (default 0), dh=px
+  --       (default 0), duration=seconds (default 0.28), easing=name into
+  --       EASINGS (default "outCubic"), fps (default 60),
+  --       onComplete=function(cancelled)
   -- Returns { cancel = fn, isRunning = fn }.
   local function slide(window, opts)
     opts = opts or {}
     local dx = opts.dx or 0
     local dy = opts.dy or 0
+    local dw = opts.dw or 0
+    local dh = opts.dh or 0
     local duration = opts.duration or 0.28
     local ease = EASINGS[opts.easing] or EASINGS.outCubic
     local onComplete = opts.onComplete or function() end
@@ -153,8 +159,8 @@ return function(tween)
       local frame = {
         x = origin.x + dx * e,
         y = origin.y + dy * e,
-        w = size.w,
-        h = size.h,
+        w = size.w + dw * e,
+        h = size.h + dh * e,
       }
       return pcall(function() window:setFrame(frame, 0) end)
     end
