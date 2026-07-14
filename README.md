@@ -52,13 +52,16 @@ loaded.
   `frequency` (Hz, default 6), `duration` (seconds, default 0.45), `fps`
   (default 60), `onComplete(cancelled)`.
 - `AnimFX:slide(window, opts)` — sugar for `run("slide", window, opts)`. Eased
-  translation of a window by `opts.dx`/`opts.dy` pixels (pure translation —
-  size is held constant). `opts`: `dx`/`dy` (px, default 0), `duration`
-  (seconds, default 0.28), `easing` (`"linear"`|`"inCubic"`|`"outCubic"`|
-  `"inOutCubic"`, default `"outCubic"`), `fps` (default 60),
-  `onComplete(cancelled)`. It knows nothing about screens or "off-screen": to
-  slide a window *out*, pass a `dx`/`dy` that carries it past a screen edge; to
-  slide one *in*, position it off-screen first, then pass the inverse offset.
+  translation of a window by `opts.dx`/`opts.dy` pixels, optionally also easing
+  its size by `opts.dw`/`opts.dh`. `opts`: `dx`/`dy` (px, default 0),
+  `dw`/`dh` (px, default 0 — i.e. pure translation; pass them to ease into a
+  differently-sized slot so the resize tracks the move instead of snapping),
+  `duration` (seconds, default 0.28), `easing` (a curve name from
+  [`easing.lua`](easing.lua) or an easing function itself, default
+  `"outCubic"`), `fps` (default 60), `onComplete(cancelled)`. It knows nothing
+  about screens or "off-screen": to slide a window *out*, pass a `dx`/`dy` that
+  carries it past a screen edge; to slide one *in*, position it off-screen
+  first, then pass the inverse offset.
 - `AnimFX:sequence(clips, opts)` — run `clips` back-to-back; each step starts
   only once the previous one finishes.
 - `AnimFX:parallel(clips, opts)` — run every clip at once; completes with the
@@ -115,6 +118,17 @@ and abandons the rest; cancelling a `parallel` cancels every child still
 running. If a child self-cancels (e.g. its window vanished mid-flight), a
 `sequence` abandons the remaining steps and a `parallel` still waits for its
 siblings — either way the group reports `cancelled = true`.
+
+## Easing
+
+[`easing.lua`](easing.lua) is a standalone, dependency-free module of the
+standard [Penner curves](https://easings.net) — `linear` plus `in`/`out`/
+`inOut` variants of `Quad`, `Cubic`, `Quart`, `Quint`, `Sine`, `Expo`, `Circ`,
+`Back`, `Elastic`, and `Bounce`. Each maps progress `t ∈ [0,1]` to an eased
+fraction (`Back`/`Elastic` intentionally overshoot outside `[0,1]`). Resolve
+one by name with `AnimFX.easing.get("outBack")` or reach it directly as
+`AnimFX.easing.outBack`. Any effect can pull from this shared catalog rather
+than carrying its own curves; `slide` is the first consumer.
 
 ## Adding a new effect
 

@@ -23,13 +23,18 @@ obj.spoonPath = hs.spoons.scriptPath()
 
 local EventBus = dofile(obj.spoonPath .. "engine.lua")
 local tween = dofile(obj.spoonPath .. "tween.lua")
-local effects = dofile(obj.spoonPath .. "effects.lua")(tween)
+local easing = dofile(obj.spoonPath .. "easing.lua")
+local effects = dofile(obj.spoonPath .. "effects.lua")(tween, easing)
 local timeline = dofile(obj.spoonPath .. "timeline.lua")(effects.get)
 
 -- Exposed so consumers can build nested combinators (e.g. a parallel inside a
 -- sequence): timeline.sequence/parallel/stagger/wait return starter functions
 -- that any of the :sequence/:parallel/:stagger clip lists accept as a clip.
 obj.timeline = timeline
+
+-- Exposed so consumers can enumerate available easing curves or pass one
+-- directly (e.g. AnimFX.easing.outBack) rather than by name string.
+obj.easing = easing
 
 function obj:init()
   self._bus = EventBus.new()

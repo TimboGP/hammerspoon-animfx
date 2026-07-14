@@ -1,8 +1,8 @@
 -- Named-effect registry, plus the effects themselves. Loaded as a factory
--- function so it can receive tween.lua without relying on `require`/package
--- path (Hammerspoon Spoons are loaded via `dofile`, which takes no module
--- system - see init.lua).
-return function(tween)
+-- function so it can receive its dependencies (tween.lua, easing.lua) without
+-- relying on `require`/package path (Hammerspoon Spoons are loaded via
+-- `dofile`, which takes no module system - see init.lua).
+return function(tween, easing)
   local M = { registry = {} }
 
   function M.register(name, fn)
@@ -44,19 +44,6 @@ return function(tween)
       end
     end
   end
-
-  -- Easing curves for slide (progress t in [0,1] -> eased fraction). Kept
-  -- here rather than in tween.lua so the tween layer stays a dumb driver.
-  local EASINGS = {
-    linear     = function(t) return t end,
-    inCubic    = function(t) return t * t * t end,
-    outCubic   = function(t) local u = 1 - t; return 1 - u * u * u end,
-    inOutCubic = function(t)
-      if t < 0.5 then return 4 * t * t * t end
-      local u = -2 * t + 2
-      return 1 - (u * u * u) / 2
-    end,
-  }
 
   -- Sinusoidal, amplitude-decaying oscillation along one axis, driven by a
   -- repeating timer against hs.window:setFrame. Deliberately NOT animfx.nvim's
@@ -128,9 +115,9 @@ return function(tween)
   -- in step with the move instead of snapping separately.
   --
   -- opts: dx=px (default 0), dy=px (default 0), dw=px (default 0), dh=px
-  --       (default 0), duration=seconds (default 0.28), easing=name into
-  --       EASINGS (default "outCubic"), fps (default 60),
-  --       onComplete=function(cancelled)
+  --       (default 0), duration=seconds (default 0.28), easing=curve (a name
+  --       into easing.lua or an easing function itself; default "outCubic"),
+  --       fps (default 60), onComplete=function(cancelled)
   -- Returns { cancel = fn, isRunning = fn }.
   local function slide(window, opts)
     opts = opts or {}
@@ -139,7 +126,12 @@ return function(tween)
     local dw = opts.dw or 0
     local dh = opts.dh or 0
     local duration = opts.duration or 0.28
-    local ease = EASINGS[opts.easing] or EASINGS.outCubic
+    -- easing may be a name (resolved through the injected catalog) or a
+    -- caller-supplied function; anything unrecognized falls back to outCubic.
+    local ease = opts.easing
+    if type(ease) ~= "function" then
+      ease = easing.get(ease) or easing.outCubic
+    end
     local onComplete = opts.onComplete or function() end
 
     local origin = window:topLeft()
