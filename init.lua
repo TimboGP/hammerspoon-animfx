@@ -36,9 +36,23 @@ obj.timeline = timeline
 -- directly (e.g. AnimFX.easing.outBack) rather than by name string.
 obj.easing = easing
 
+-- Identity key for per-target interruption. hs.window handles are cheap
+-- values: two handles to the *same* window don't compare equal, but they
+-- share a stable :id(), so key on that when the target exposes one. Anything
+-- without an id (a canvas, an arbitrary table) keys on the target itself by
+-- reference, which is still a usable "same target" test for that object.
+local function targetKey(target)
+  if target ~= nil and (type(target) == "userdata" or type(target) == "table") then
+    local ok, id = pcall(function() return target.id and target:id() end)
+    if ok and id ~= nil then return id end
+  end
+  return target
+end
+
 function obj:init()
   self._bus = EventBus.new()
   self._active = {} -- handle -> true, for obj:stop() to cancel every in-flight animation
+  self._byTarget = {} -- target key -> the handle currently owning that target (interruption)
   return self
 end
 
@@ -53,6 +67,7 @@ function obj:stop()
     pcall(handle.cancel)
   end
   self._active = {}
+  self._byTarget = {}
   return self
 end
 
@@ -70,6 +85,18 @@ end
 
 -- Generic named-effect entry point. New effects just call effects.register()
 -- in effects.lua - no changes needed here to expose them.
+--
+-- Per-target interruption: starting an effect on a target cancels whatever
+-- this Spoon was already animating on that same target, so a rapid re-fire
+-- (two workspace switches in quick succession, say) never leaves two timers
+-- fighting over one window's setFrame. The replacement effect snapshots the
+-- window's current, mid-interrupt geometry when it starts, so it continues
+-- from where the cancelled one left off rather than snapping. Pass
+-- opts.interrupt = false to run concurrently and untracked instead (e.g. to
+-- deliberately layer two effects on one window). Note this applies only to
+-- these single-target entry points, not to the clips inside a
+-- sequence/parallel/stagger - a composition's author has already chosen how
+-- its steps overlap, so its clips are left to run as written.
 function obj:run(effectName, target, opts)
   local fn = effects.get(effectName)
   assert(fn, "AnimFX: unknown effect '" .. tostring(effectName) .. "'")
@@ -79,15 +106,47 @@ function obj:run(effectName, target, opts)
   local wrapped = {}
   for k, v in pairs(opts) do wrapped[k] = v end
 
+  -- Resolve the target slot and evict the incumbent before starting the new
+  -- effect, so the incumbent's onComplete (which clears its own slot) runs
+  -- first and our assignment below wins.
+  local key = opts.interrupt ~= false and targetKey(target) or nil
+  if key ~= nil then
+    local prior = self._byTarget[key]
+    if prior and prior.isRunning and prior.isRunning() then
+      pcall(prior.cancel)
+    end
+  end
+
   local handle
   wrapped.onComplete = function(cancelled)
     self._active[handle] = nil
+    if key ~= nil and self._byTarget[key] == handle then
+      self._byTarget[key] = nil
+    end
     if userOnComplete then userOnComplete(cancelled) end
   end
 
   handle = fn(target, wrapped)
   self._active[handle] = true
+  if key ~= nil then
+    self._byTarget[key] = handle
+  end
   return handle
+end
+
+-- Cancels whatever this Spoon is currently animating on `target` (via a
+-- single-target :run/:wiggle/:slide), if anything. Returns true if it
+-- cancelled a live animation, false if the target had none. Compositions are
+-- not tracked per-target - cancel those through their own handle or :stop().
+function obj:cancel(target)
+  local key = targetKey(target)
+  if key == nil then return false end
+  local handle = self._byTarget[key]
+  if handle and handle.isRunning and handle.isRunning() then
+    pcall(handle.cancel)
+    return true
+  end
+  return false
 end
 
 -- Sugar for the common case.

@@ -40,13 +40,18 @@ loaded.
 
 - `AnimFX:init()` / `AnimFX:start()` / `AnimFX:stop()` — lifecycle.
   `stop()` cancels every in-flight animation.
+- `AnimFX:cancel(target)` — cancels whatever single-target effect this Spoon is
+  currently animating on `target` (if any); returns `true` if it cancelled one.
 - `AnimFX:on(event, fn)` / `AnimFX:off(event, id)` / `AnimFX:emit(event, data)`
   — a small pcall-isolated event registry, independent of the effects below.
   Nothing in this repo calls `emit` itself; it's there for consumers to wire
   their own triggers to effects if they want event-driven animation instead
   of calling `run`/`wiggle` directly.
 - `AnimFX:run(effectName, target, opts)` — runs a named effect (see
-  `effects.lua`) against `target`, returns `{ cancel(), isRunning() }`.
+  `effects.lua`) against `target`, returns `{ cancel(), isRunning() }`. Starting
+  an effect on a target cancels any single-target effect already running on that
+  same target (see [Interruption](#interruption)); pass `opts.interrupt = false`
+  to run concurrently and untracked instead.
 - `AnimFX:wiggle(window, opts)` — sugar for `run("wiggle", window, opts)`.
   `opts`: `axis` (`"x"`|`"y"`, default `"x"`), `amplitude` (px, default 18),
   `frequency` (Hz, default 6), `duration` (seconds, default 0.45), `fps`
@@ -118,6 +123,31 @@ and abandons the rest; cancelling a `parallel` cancels every child still
 running. If a child self-cancels (e.g. its window vanished mid-flight), a
 `sequence` abandons the remaining steps and a `parallel` still waits for its
 siblings — either way the group reports `cancelled = true`.
+
+## Interruption
+
+`run`/`wiggle`/`slide` are *self-interrupting per target*: starting one on a
+window cancels whatever this Spoon was already animating on that same window,
+so a rapid re-fire (two workspace switches back-to-back, say) never leaves two
+timers fighting over one window's `setFrame`. Because an effect snapshots the
+window's geometry when it starts, the replacement picks up from the
+mid-interrupt position rather than snapping.
+
+```lua
+fx:slide(win, { dx = 600, duration = 0.4 })  -- starts
+fx:slide(win, { dx = -600 })                 -- cancels the first, continues from
+                                             -- wherever the window currently is
+fx:cancel(win)                               -- or cancel it outright
+```
+
+Targets are matched by `target:id()` when the target exposes one (so two
+`hs.window` handles to the same window collide), else by object identity. Pass
+`opts.interrupt = false` to opt a call out — it then runs concurrently and is
+neither cancelled by, nor cancels, others. This policy applies only to the
+single-target entry points; the clips inside a `sequence`/`parallel`/`stagger`
+run as their author wrote them (so you *can* deliberately layer two effects on
+one window inside a `parallel`) and are cancelled only via the composition's
+own handle or `AnimFX:stop()`.
 
 ## Easing
 
