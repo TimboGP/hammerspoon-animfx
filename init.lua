@@ -1,7 +1,9 @@
 --- === AnimFX ===
 ---
 --- A small, generic animation engine for Hammerspoon: an event registry
---- (on/emit) plus self-contained, named effects (currently just `wiggle`).
+--- (on/emit) plus self-contained, named effects (`wiggle`, `slide`) and
+--- sequence/parallel/stagger combinators that compose them into larger
+--- animations under a single cancellable handle.
 --- Deliberately has no knowledge of any particular window-management tool -
 --- it animates whatever `hs.window` (or other target) it's handed. Mirrors
 --- the architecture of the sibling Neovim plugin animfx.nvim (an event
@@ -22,6 +24,12 @@ obj.spoonPath = hs.spoons.scriptPath()
 local EventBus = dofile(obj.spoonPath .. "engine.lua")
 local tween = dofile(obj.spoonPath .. "tween.lua")
 local effects = dofile(obj.spoonPath .. "effects.lua")(tween)
+local timeline = dofile(obj.spoonPath .. "timeline.lua")(effects.get)
+
+-- Exposed so consumers can build nested combinators (e.g. a parallel inside a
+-- sequence): timeline.sequence/parallel/stagger/wait return starter functions
+-- that any of the :sequence/:parallel/:stagger clip lists accept as a clip.
+obj.timeline = timeline
 
 function obj:init()
   self._bus = EventBus.new()
@@ -85,6 +93,46 @@ end
 -- Sugar for the slide effect (eased translation by opts.dx/opts.dy).
 function obj:slide(window, opts)
   return self:run("slide", window, opts)
+end
+
+-- Runs a composed starter (from timeline.lua) and tracks its handle in
+-- _active exactly like obj:run does for a single effect, so obj:stop()
+-- cancels it - which cascades to every child - and it unregisters itself on
+-- completion. handle is captured before onComplete can fire because every
+-- combinator completes asynchronously (children tick on timers; even the
+-- empty case defers via doAfter), so the upvalue is always set by then.
+function obj:_play(starter, onComplete)
+  local handle
+  handle = starter(function(cancelled)
+    self._active[handle] = nil
+    if onComplete then onComplete(cancelled) end
+  end)
+  self._active[handle] = true
+  return handle
+end
+
+-- Run clips back-to-back. `clips` is a list of clip descriptors (see
+-- timeline.lua's toStarter for the accepted forms; array-style
+-- { effectName, target, opts } is the common one). opts.onComplete(cancelled)
+-- fires once when the whole sequence finishes. Returns { cancel, isRunning }.
+function obj:sequence(clips, opts)
+  opts = opts or {}
+  return self:_play(timeline.sequence(clips), opts.onComplete)
+end
+
+-- Run every clip at once under one handle; opts.onComplete fires when the
+-- last finishes. Returns { cancel, isRunning }.
+function obj:parallel(clips, opts)
+  opts = opts or {}
+  return self:_play(timeline.parallel(clips), opts.onComplete)
+end
+
+-- Cascade one named effect across a list of targets, cfg.delay seconds apart
+-- (default 0.05). effectOpts is applied to every target; cfg.onComplete fires
+-- when the last target's effect finishes. Returns { cancel, isRunning }.
+function obj:stagger(targets, effectName, effectOpts, cfg)
+  cfg = cfg or {}
+  return self:_play(timeline.stagger(targets, effectName, effectOpts, cfg), cfg.onComplete)
 end
 
 return obj
